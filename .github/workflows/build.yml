@@ -26,8 +26,10 @@ jobs:
         run: |
           if [ -d "android/app" ]; then
             KEYSTORE_DIR="android/app"
-          else
+          elif [ -d "app" ]; then
             KEYSTORE_DIR="app"
+          else
+            KEYSTORE_DIR="."
           fi
           keytool -genkey -v \
             -keystore "$KEYSTORE_DIR/release-key.keystore" \
@@ -41,20 +43,41 @@ jobs:
 
       - name: Build APK
         run: |
-          if [ -f "android/gradlew" ]; then
-            cd android
+          GRADLEW_PATH=$(find . -name "gradlew" -maxdepth 4 | head -n 1)
+          if [ -n "$GRADLEW_PATH" ]; then
+            PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+            cd "$PROJECT_DIR"
+            chmod +x gradlew
+            CMD="./gradlew"
+          else
+            CMD="gradle"
           fi
-          chmod +x gradlew
-          ./gradlew assembleRelease \
-            -Pandroid.injected.signing.store.file=$(pwd)/app/release-key.keystore \
-            -Pandroid.injected.signing.store.password=android123 \
-            -Pandroid.injected.signing.key.alias=app-release-key \
-            -Pandroid.injected.signing.key.password=android123
+
+          if [ -f "app/release-key.keystore" ]; then
+            KS_FILE="$(pwd)/app/release-key.keystore"
+          elif [ -f "release-key.keystore" ]; then
+            KS_FILE="$(pwd)/release-key.keystore"
+          else
+            KS_FILE=""
+          fi
+
+          if [ -n "$KS_FILE" ]; then
+            $CMD assembleRelease \
+              -Pandroid.injected.signing.store.file="$KS_FILE" \
+              -Pandroid.injected.signing.store.password=android123 \
+              -Pandroid.injected.signing.key.alias=app-release-key \
+              -Pandroid.injected.signing.key.password=android123
+          else
+            $CMD assembleRelease
+          fi
 
       - name: Ganti nama file APK
         run: |
           mkdir -p output
           APK_SOURCE=$(find . -path "*/build/outputs/apk/release/*.apk" | head -n 1)
+          if [ -z "$APK_SOURCE" ]; then
+            APK_SOURCE=$(find . -path "*/build/outputs/apk/*/*.apk" | head -n 1)
+          fi
           cp "$APK_SOURCE" output/Jam-Masjid-Digital.apk
 
       - name: Upload APK
