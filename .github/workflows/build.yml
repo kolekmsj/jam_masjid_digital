@@ -13,16 +13,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install dependencies & sync Capacitor
-        run: |
-          npm install
-          npx cap sync android
-
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
@@ -34,19 +24,26 @@ jobs:
 
       - name: Siapkan kunci tanda tangan
         run: |
+          if [ -d "android/app" ]; then
+            KEYSTORE_DIR="android/app"
+          else
+            KEYSTORE_DIR="app"
+          fi
           keytool -genkey -v \
-            -keystore android/app/release-key.keystore \
+            -keystore "$KEYSTORE_DIR/release-key.keystore" \
             -alias app-release-key \
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
             -storepass android123 \
             -keypass android123 \
-            -dname "CN=App, OU=Dev, O=Org, L=Surabaya, S=Jawa Timur, C=ID"
+            -dname "CN=JamMasjid, OU=Dev, O=Org, L=Surabaya, S=Jawa Timur, C=ID"
 
       - name: Build APK
         run: |
-          cd android
+          if [ -f "android/gradlew" ]; then
+            cd android
+          fi
           chmod +x gradlew
           ./gradlew assembleRelease \
             -Pandroid.injected.signing.store.file=$(pwd)/app/release-key.keystore \
@@ -57,11 +54,11 @@ jobs:
       - name: Ganti nama file APK
         run: |
           mkdir -p output
-          APK_SOURCE=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_SOURCE" output/App-Release.apk
+          APK_SOURCE=$(find . -path "*/build/outputs/apk/release/*.apk" | head -n 1)
+          cp "$APK_SOURCE" output/Jam-Masjid-Digital.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: App-Release-APK
-          path: output/App-Release.apk
+          name: Jam-Masjid-Digital-APK
+          path: output/Jam-Masjid-Digital.apk
