@@ -31,6 +31,22 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Siapkan resource ikon & bersihkan referensi roundIcon
+        run: |
+          if [ -f "app/src/main/AndroidManifest.xml" ]; then
+            sed -i 's/android:roundIcon="@mipmap\/ic_launcher_round"//g' app/src/main/AndroidManifest.xml
+          fi
+
+          for dir in app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              if [ -f "$dir/ic_launcher.png" ] && [ ! -f "$dir/ic_launcher_round.png" ]; then
+                cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+              elif [ -f "$dir/ic_launcher.webp" ] && [ ! -f "$dir/ic_launcher_round.webp" ]; then
+                cp "$dir/ic_launcher.webp" "$dir/ic_launcher_round.webp"
+              fi
+            fi
+          done
+
       - name: Build APK
         run: |
           if [ -f "./gradlew" ]; then
