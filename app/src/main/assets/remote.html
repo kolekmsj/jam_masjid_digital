@@ -391,6 +391,11 @@
         el('pairStatus').textContent = 'Isi alamat IP perangkat terlebih dahulu.';
         return;
       }
+      if (!/^\d{4,8}$/.test(pin)) {
+        setConnectedBadge(false, 'Belum Pairing');
+        el('pairStatus').textContent = 'Masukkan PIN Pairing 4–8 angka yang tampil di layar Jam Masjid.';
+        return;
+      }
       el('pairStatus').textContent = 'Menghubungkan ke ' + base + ' ...';
       try {
         const res = await fetch(base + '/api/pair', {
@@ -409,9 +414,9 @@
         await loadAllConfig();
       } catch (err) {
         setConnectedBadge(false, 'Tidak Terhubung');
-        el('pairStatus').textContent = 'Tidak dapat menjangkau ' + base + '.
+        el('pairStatus').textContent = `Tidak dapat menjangkau ${base}.
 Pastikan HP dan TV terhubung ke Wi-Fi yang sama dan aplikasi Jam Masjid terbuka.
-Detail: ' + err.message;
+Detail: ${err.message}`;
       }
     }
 
@@ -422,7 +427,7 @@ Detail: ' + err.message;
       el('pairStatus').textContent = `Memindai jaringan ${subnet}.1 - ${subnet}.254 pada port 8081 ...`;
 
       const found = [];
-      const batchSize = 25;
+      const batchSize = 20;
       for (let start = 1; start <= 254; start += batchSize) {
         const tasks = [];
         for (let i = start; i < start + batchSize && i <= 254; i++) {
