@@ -17,18 +17,6 @@ android {
         versionName "1.1.${build}"
     }
 
-    // Kunci tanda tangan tetap, dibaca dari GitHub Secrets (jangan disimpan di repo)
-    def keystorePath = System.getenv('KEYSTORE_FILE')
-    if (keystorePath) {
-        signingConfigs {
-            debug {
-                storeFile file(keystorePath)
-                storePassword System.getenv('KEYSTORE_PASSWORD')
-                keyAlias 'smartmasjid'
-                keyPassword System.getenv('KEYSTORE_PASSWORD')
-            }
-        }
-    }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
