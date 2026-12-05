@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK (Synced Remote Pairing)
 
 on:
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Siapkan resource ikon & bersihkan referensi roundIcon
+      - name: Siapkan resource ikon & bersihkan roundIcon
         run: |
           if [ -f "app/src/main/AndroidManifest.xml" ]; then
             sed -i 's/android:roundIcon="@mipmap\/ic_launcher_round"//g' app/src/main/AndroidManifest.xml
@@ -47,7 +47,7 @@ jobs:
             fi
           done
 
-      - name: Build APK
+      - name: Build Debug APK
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
@@ -56,7 +56,7 @@ jobs:
             gradle assembleDebug --no-daemon
           fi
 
-      - name: Ganti nama file APK
+      - name: Rename APK
         run: |
           mkdir -p dist
           APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
@@ -64,10 +64,10 @@ jobs:
             echo "::error::APK debug tidak ditemukan"
             exit 1
           fi
-          cp "$APK_PATH" dist/JamMasjid-V2.apk
+          cp "$APK_PATH" dist/App-Build.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JamMasjidDigital-V2-apk
-          path: dist/JamMasjid-V2.apk
+          name: App-Debug-APK
+          path: dist/App-Build.apk
