@@ -66,6 +66,18 @@
       </div>
     </div>
 
+    <!-- Overlay Profil Penceramah -->
+    <div class="speaker-overlay" id="speakerOverlay" hidden>
+      <div class="speaker-card">
+        <div class="speaker-kicker">KAJIAN / CERAMAH</div>
+        <img id="speakerPhoto" class="speaker-photo" alt="Foto penceramah">
+        <div class="speaker-name" id="speakerNameDisplay">Nama Penceramah</div>
+        <div class="speaker-topic" id="speakerTopicDisplay">Judul Ceramah</div>
+        <div class="speaker-countdown-label">WAKTU TAMPIL TERSISA</div>
+        <div class="speaker-countdown" id="speakerCountdown">00:00</div>
+      </div>
+    </div>
+
     <!-- Bagian Bawah: Jam Analog + Jadwal Salat + Running Text -->
     <footer class="bottom-dock">
       <div class="analog-clock-wrap">
@@ -222,12 +234,36 @@
           </div>
         </div>
 
-        <h2>4. Tayangan YouTube</h2>
+        <h2>4. Informasi Penceramah / Kajian</h2>
+        <div class="grid">
+          <label>Nama Penceramah
+            <input id="speakerName" placeholder="Contoh: Ustadz Ahmad Fauzi">
+          </label>
+          <label>Judul Ceramah
+            <input id="speakerTopic" placeholder="Contoh: Keutamaan Menuntut Ilmu">
+          </label>
+          <label>Jam Mulai Tampilkan (format 24 jam)
+            <input id="speakerTime" type="time" value="18:30">
+          </label>
+          <label>Durasi Tampil (menit)
+            <input id="speakerDuration" type="number" min="1" max="180" value="15">
+          </label>
+          <div class="photo-picker-box">
+            <label style="margin-bottom:4px;">Foto Penceramah</label>
+            <input id="speakerPhotoFile" type="file" accept="image/*" style="display:none;">
+            <button type="button" id="pickSpeakerPhotoBtn" class="btn-secondary" style="width:100%;">📷 Pilih Foto Penceramah</button>
+            <small id="speakerPhotoStatus" style="display:block;margin-top:5px;">Belum ada foto penceramah dipilih.</small>
+            <img id="speakerPhotoPreview" alt="Pratinjau foto penceramah" style="display:none;max-width:120px;max-height:120px;object-fit:cover;border-radius:10px;margin-top:8px;">
+          </div>
+        </div>
+        <p class="field-help">Pada jam yang ditentukan, layar akan menampilkan foto, nama, judul ceramah, dan hitung mundur selama durasi yang dipilih. Pengaturan ini berjalan otomatis setiap hari.</p>
+
+        <h2>5. Tayangan YouTube</h2>
         <label>URL Video atau Live Streaming YouTube
           <input id="youtubeUrl" placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/...">
         </label>
 
-        <h2>5. Jadwal Salat, Jeda Iqomah & Koreksi</h2>
+        <h2>6. Jadwal Salat, Jeda Iqomah & Koreksi</h2>
         <h3>Waktu Salat (Otomatis terisi jika mode Wilayah/GPS aktif, atau ubah manual)</h3>
         <div class="grid-6" id="timeFields"></div>
         <h3>Jeda Iqomah (menit)</h3>
@@ -235,7 +271,7 @@
         <h3>Koreksi / Ihtiyat Waktu Salat (menit, default +2 menit)</h3>
         <div class="grid-6" id="offFields"></div>
 
-        <h2>6. Laporan Kas & Keuangan Masjid</h2>
+        <h2>7. Laporan Kas & Keuangan Masjid</h2>
         <div class="grid">
           <label>Saldo Awal (Rp)
             <input id="kasAwal" type="number" value="0">
@@ -251,7 +287,7 @@
           </label>
         </div>
 
-        <h2>7. Petugas Salat Jumat</h2>
+        <h2>8. Petugas Salat Jumat</h2>
         <div class="grid">
           <label>Khatib Jumat
             <input id="jumatKhatib" placeholder="Ustadz ...">
@@ -267,7 +303,7 @@
           </label>
         </div>
 
-        <h2>8. Pengumuman, Laporan Kegiatan & Running Text</h2>
+        <h2>9. Pengumuman, Laporan Kegiatan & Running Text</h2>
         <label>Pengumuman Masjid
           <textarea id="announcementInput" rows="4"></textarea>
         </label>

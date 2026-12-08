@@ -32,6 +32,11 @@
     youtube: '',
     backgroundUrl: '',
     slideDuration: 15,
+    speakerName: '',
+    speakerTopic: '',
+    speakerTime: '18:30',
+    speakerDuration: 15,
+    speakerPhoto: '',
     photoIds: [],
     serverPhotos: [],
     updatedAt: 0
@@ -57,6 +62,8 @@
   let iqomahPrayerName = '';
   let lastTriggeredMinute = '';
   let lastSyncedUpdatedAt = -1;
+  let speakerEndTimestamp = 0;
+  let speakerTriggeredDate = '';
 
   const el = (id) => document.getElementById(id);
   const rupiah = (n) => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
@@ -653,6 +660,36 @@
       });
     }
 
+    // Jadwal otomatis tampilan penceramah (sekali per hari pada jam yang dipilih)
+    const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    const speakerTime = String(cfg.speakerTime || '').trim();
+    const speakerParts = speakerTime.split(':').map(Number);
+    if (speakerParts.length === 2 && cfg.speakerName && cfg.speakerTopic &&
+        now.getHours() === speakerParts[0] && now.getMinutes() === speakerParts[1] &&
+        speakerTriggeredDate !== todayKey) {
+      speakerTriggeredDate = todayKey;
+      speakerEndTimestamp = Date.now() + Math.max(1, Number(cfg.speakerDuration) || 15) * 60000;
+      if (el('speakerNameDisplay')) el('speakerNameDisplay').textContent = cfg.speakerName;
+      if (el('speakerTopicDisplay')) el('speakerTopicDisplay').textContent = cfg.speakerTopic;
+      if (el('speakerPhoto')) {
+        el('speakerPhoto').src = cfg.speakerPhoto || '';
+        el('speakerPhoto').style.display = cfg.speakerPhoto ? 'block' : 'none';
+      }
+    }
+    const speakerOverlay = el('speakerOverlay');
+    if (speakerOverlay) {
+      const speakerRemaining = speakerEndTimestamp - Date.now();
+      if (speakerRemaining > 0) {
+        speakerOverlay.hidden = false;
+        const secondsLeft = Math.ceil(speakerRemaining / 1000);
+        const minsLeft = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+        const secsLeft = String(secondsLeft % 60).padStart(2, '0');
+        if (el('speakerCountdown')) el('speakerCountdown').textContent = `${minsLeft}:${secsLeft}`;
+      } else {
+        speakerOverlay.hidden = true;
+      }
+    }
+
     const iqOverlay = el('iqomahOverlay');
     if (iqOverlay) {
       const remMs = iqomahEndTimestamp - Date.now();
@@ -725,6 +762,15 @@
     el('backgroundUrl').value = cfg.backgroundUrl;
     el('slideDuration').value = cfg.slideDuration;
     el('youtubeUrl').value = cfg.youtube;
+    el('speakerName').value = cfg.speakerName || '';
+    el('speakerTopic').value = cfg.speakerTopic || '';
+    el('speakerTime').value = cfg.speakerTime || '18:30';
+    el('speakerDuration').value = cfg.speakerDuration || 15;
+    if (el('speakerPhotoPreview')) {
+      el('speakerPhotoPreview').src = cfg.speakerPhoto || '';
+      el('speakerPhotoPreview').style.display = cfg.speakerPhoto ? 'block' : 'none';
+    }
+    if (el('speakerPhotoStatus')) el('speakerPhotoStatus').textContent = cfg.speakerPhoto ? 'Foto penceramah tersimpan.' : 'Belum ada foto penceramah dipilih.';
 
     el('kasAwal').value = cfg.kasAwal ?? 0;
     el('kasMasuk').value = cfg.kasMasuk ?? 0;
@@ -798,6 +844,34 @@
       if (fileInp) {
         fileInp.value = '';
         fileInp.click();
+      }
+    });
+
+    el('pickSpeakerPhotoBtn')?.addEventListener('click', () => el('speakerPhotoFile')?.click());
+    el('speakerPhotoFile')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !file.type.startsWith('image/')) return;
+      el('speakerPhotoStatus').textContent = 'Menyimpan foto penceramah...';
+      try {
+        const dataUrl = await compressImageToDataUrl(file, 900, 0.82);
+        let photoUrl = dataUrl;
+        try {
+          const response = await fetch('/api/photos/upload', {
+            method: 'POST', headers: apiHeaders(),
+            body: JSON.stringify({ name: `penceramah-${Date.now()}-${file.name}`, dataUrl })
+          });
+          if (response.ok) {
+            const result = await response.json();
+            if (result.photos) cfg.serverPhotos = result.photos;
+            if (result.url) photoUrl = result.url;
+          }
+        } catch (_) {}
+        cfg.speakerPhoto = photoUrl;
+        el('speakerPhotoPreview').src = photoUrl;
+        el('speakerPhotoPreview').style.display = 'block';
+        el('speakerPhotoStatus').textContent = 'Foto penceramah siap. Tekan SIMPAN PENGATURAN.';
+      } catch (err) {
+        el('speakerPhotoStatus').textContent = 'Foto gagal dibaca. Coba pilih gambar lain.';
       }
     });
 
@@ -885,6 +959,11 @@
         backgroundUrl: cleanBgUrl,
         slideDuration: Math.max(5, Number(el('slideDuration').value) || 15),
         youtube: ytUrlVal,
+        speakerName: el('speakerName').value.trim(),
+        speakerTopic: el('speakerTopic').value.trim(),
+        speakerTime: el('speakerTime').value || '18:30',
+        speakerDuration: Math.max(1, Math.min(180, Number(el('speakerDuration').value) || 15)),
+        speakerPhoto: cfg.speakerPhoto || '',
         kasAwal: Number(el('kasAwal').value) || 0,
         kasMasuk: Number(el('kasMasuk').value) || 0,
         kasKeluar: Number(el('kasKeluar').value) || 0,

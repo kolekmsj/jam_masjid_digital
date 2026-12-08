@@ -768,3 +768,26 @@ html, body {
   font-size: 12px;
 }
 
+
+
+/* OVERLAY PENCERAMAH / KAJIAN */
+.speaker-overlay {
+  position: fixed; inset: 0; z-index: 39;
+  display: flex; align-items: center; justify-content: center;
+  padding: 22px; text-align: center;
+  background: radial-gradient(circle at top, rgba(22, 91, 145, .97), rgba(3, 20, 39, .98) 72%);
+}
+.speaker-overlay[hidden] { display: none !important; }
+.speaker-card {
+  width: min(920px, 94vw); max-height: 92vh; overflow: auto;
+  padding: clamp(22px, 4vw, 44px); border: 3px solid var(--gold-bright);
+  border-radius: 26px; background: linear-gradient(145deg, rgba(12, 67, 117, .98), rgba(4, 30, 57, .98));
+  box-shadow: 0 0 55px rgba(255, 230, 0, .22);
+}
+.speaker-kicker { color: var(--gold-bright); font-weight: 900; font-size: clamp(16px, 2vw, 24px); letter-spacing: .18em; margin-bottom: 18px; }
+.speaker-photo { display: block; width: clamp(150px, 24vh, 250px); height: clamp(150px, 24vh, 250px); object-fit: cover; border: 5px solid var(--gold-bright); border-radius: 50%; margin: 0 auto 18px; background: rgba(255,255,255,.12); }
+.speaker-name { color: #fff; font-size: clamp(28px, 4vw, 54px); font-weight: 900; line-height: 1.15; margin: 8px 0 12px; }
+.speaker-topic { color: #ffe78a; font-size: clamp(20px, 3vw, 38px); font-weight: 700; line-height: 1.25; margin: 0 auto 20px; }
+.speaker-countdown-label { color: #d9eafa; font-size: clamp(12px, 1.5vw, 18px); letter-spacing: .16em; font-weight: 800; }
+.speaker-countdown { color: var(--gold-bright); font-size: clamp(48px, 9vw, 100px); font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.field-help { color: #52677a; font-size: 13px; margin: 4px 0 18px; }
