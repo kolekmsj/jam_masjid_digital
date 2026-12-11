@@ -14,6 +14,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.util.Base64
 import android.view.WindowManager
 import android.webkit.GeolocationPermissions
@@ -80,6 +83,10 @@ class MainActivity : Activity() {
 
         // Konfigurasi WebView
         webView = WebView(this)
+        // Anti-kedip: paksa render GPU stabil, matikan overscroll/efek yang memicu repaint
+        webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+        webView.overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        webView.setBackgroundColor(0xFF0D3B66.toInt())
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -160,6 +167,17 @@ class MainActivity : Activity() {
             .show()
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOCATION && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            // Izin baru diberikan: minta fix lokasi lalu suruh layar mendeteksi ulang
+            AndroidBridge.requestFreshFix(this)
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (::webView.isInitialized) webView.evaluateJavascript("window.detectLocation && window.detectLocation(true);", null)
+            }, 4000)
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -193,6 +211,63 @@ class AndroidBridge(private val context: Context, private val server: LocalServe
     @JavascriptInterface
     fun getNetworkInfo(): String {
         return server.getNetworkInfoJson().toString()
+    }
+
+    // Lokasi terakhir perangkat (GPS / jaringan / pasif). Mengembalikan {"ok":false} bila belum ada.
+    @JavascriptInterface
+    fun getLocation(): String {
+        return try {
+            val loc = bestLastKnown(context)
+            if (loc == null) {
+                requestFreshFix(context)
+                JSONObject().put("ok", false).toString()
+            } else {
+                JSONObject().put("ok", true).put("lat", loc.latitude).put("lng", loc.longitude).toString()
+            }
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("error", e.message ?: "").toString()
+        }
+    }
+
+    companion object {
+        private fun hasPermission(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+            return context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+
+        @Suppress("MissingPermission")
+        fun bestLastKnown(context: Context): Location? {
+            if (!hasPermission(context)) return null
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+            var best: Location? = null
+            for (p in lm.getProviders(true)) {
+                val l = try { lm.getLastKnownLocation(p) } catch (_: Exception) { null } ?: continue
+                if (best == null || l.time > best!!.time) best = l
+            }
+            return best
+        }
+
+        @Suppress("MissingPermission", "DEPRECATION")
+        fun requestFreshFix(context: Context) {
+            if (!hasPermission(context)) return
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    try { lm.removeUpdates(this) } catch (_: Exception) {}
+                }
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+            Handler(Looper.getMainLooper()).post {
+                for (p in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
+                    try {
+                        if (lm.isProviderEnabled(p)) lm.requestSingleUpdate(p, listener, Looper.getMainLooper())
+                    } catch (_: Exception) {}
+                }
+            }
+        }
     }
 }
 

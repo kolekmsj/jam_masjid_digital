@@ -116,6 +116,17 @@
       border-radius: 0;
       width: 100%;
     }
+    .preview-box {
+      display: flex; align-items: center; justify-content: center;
+      background: #07192e; border: 1px dashed #35639c; border-radius: 10px;
+      overflow: hidden; color: #94a3b8; font-size: 0.78rem; text-align: center;
+      margin: 6px 0 8px;
+    }
+    .preview-box.logo { width: 72px; height: 72px; padding: 6px; background: #0c4c8a; }
+    .preview-box.foto { width: 110px; height: 140px; }
+    .preview-box img { width: 100%; height: 100%; }
+    .preview-box.logo img { object-fit: contain; }
+    .preview-box.foto img { object-fit: cover; }
     .hidden { display: none; }
     @media (max-width: 560px) {
       .grid-2, .grid-3 { grid-template-columns: 1fr; }
@@ -210,6 +221,17 @@
         <input id="backgroundUrl" type="text" placeholder="https://contoh.com/masjid.jpg" />
       </div>
 
+      <!-- LOGO MASJID -->
+      <div class="card">
+        <h2>Logo Masjid (Pojok Kiri Atas)</h2>
+        <div id="logoPreview" class="preview-box logo">Bawaan</div>
+        <input id="logoFile" type="file" accept="image/*" onchange="pickLogo()" />
+        <div class="btn-row">
+          <button type="button" class="secondary" onclick="resetLogo()">↩️ Kembalikan Logo Bawaan</button>
+        </div>
+        <div id="logoStatus" class="status-box">Pilih gambar logo, lalu tekan "SIMPAN & TERAPKAN KE TV" di bagian bawah.</div>
+      </div>
+
       <!-- WILAYAH & JADWAL SALAT -->
       <div class="card">
         <h2>4. Wilayah & Jadwal Waktu Salat</h2>
@@ -238,6 +260,12 @@
               <option value="-5.1477,119.4327,8">Makassar (WITA)</option>
               <option value="-2.5916,140.6690,9">Jayapura (WIT)</option>
             </select>
+          </div>
+          <div style="grid-column:1/-1;">
+            <label style="display:flex;align-items:center;gap:10px;">
+              <input id="locationAuto" type="checkbox" checked style="width:auto;margin:0;" onchange="" />
+              <span>Deteksi lokasi &amp; zona waktu otomatis oleh TV</span>
+            </label>
           </div>
           <div>
             <label for="latitude">Latitude</label>
@@ -305,6 +333,44 @@
           <div><label for="jumatMuadzin">Muadzin / Bilal</label><input id="jumatMuadzin" type="text" /></div>
           <div><label for="jumatTema">Tema Khutbah</label><input id="jumatTema" type="text" /></div>
         </div>
+      </div>
+
+      <!-- PENGAJIAN & PENCERAMAH -->
+      <div class="card">
+        <h2>Jadwal Pengajian & Foto Penceramah</h2>
+        <div class="grid-2">
+          <div><label for="pengajianTanggal">Tanggal Pengajian</label><input id="pengajianTanggal" type="date" /></div>
+          <div><label for="pengajianJam">Jam Pengajian</label><input id="pengajianJam" type="text" placeholder="Ba'da Maghrib / 19.30 WIB" /></div>
+          <div><label for="pengajianPenceramah">Nama Penceramah</label><input id="pengajianPenceramah" type="text" placeholder="Ustadz ..." /></div>
+          <div><label for="pengajianTema">Tema Pengajian</label><input id="pengajianTema" type="text" placeholder="Keutamaan Menuntut Ilmu" /></div>
+        </div>
+        <label for="fotoFile">Foto Penceramah</label>
+        <div id="fotoPreview" class="preview-box foto">Belum ada foto</div>
+        <input id="fotoFile" type="file" accept="image/*" onchange="pickFoto()" />
+        <div class="btn-row">
+          <button type="button" class="danger" onclick="removeFoto()">🗑️ Hapus Foto Penceramah</button>
+        </div>
+        <div id="fotoStatus" class="status-box">Slide tampil di mode "Slide Informasi" / "Otomatis" dan hilang sendiri setelah tanggalnya lewat. Tekan "SIMPAN & TERAPKAN KE TV" di bagian bawah.</div>
+      </div>
+
+      <!-- BARANG KETINGGALAN -->
+      <div class="card">
+        <h2>Pengumuman Barang Ketinggalan</h2>
+        <label for="barangTinggal">Daftar Barang (satu barang per baris)</label>
+        <textarea id="barangTinggal" placeholder="Dompet hitam di saf depan&#10;Kunci motor Honda&#10;Mukena warna putih"></textarea>
+        <label for="barangInfo">Info Pengambilan (opsional)</label>
+        <input id="barangInfo" type="text" placeholder="Silakan ambil di sekretariat / hubungi pengurus" />
+        <div class="status-box">Kosongkan daftar barang untuk menyembunyikan slide ini. Tekan "SIMPAN & TERAPKAN KE TV" di bagian bawah.</div>
+      </div>
+
+      <!-- BARANG KEHILANGAN -->
+      <div class="card">
+        <h2>Pengumuman Barang Kehilangan</h2>
+        <label for="kehilanganList">Daftar Barang yang Dicari (satu barang per baris)</label>
+        <textarea id="kehilanganList" placeholder="Dompet coklat, hilang sekitar waktu Isya&#10;Kunci mobil Avanza"></textarea>
+        <label for="kehilanganInfo">Kontak Pemilik / Pengurus (opsional)</label>
+        <input id="kehilanganInfo" type="text" placeholder="Hubungi Bapak ... 08xx-xxxx-xxxx" />
+        <div class="status-box">Berbeda dengan "Barang Ketinggalan" (barang yang ditemukan pengurus). Kosongkan daftar untuk menyembunyikan slide ini, lalu tekan "SIMPAN & TERAPKAN KE TV".</div>
       </div>
 
       <!-- PENGUMUMAN & RUNNING TEXT -->
@@ -382,6 +448,7 @@
       el('longitude').value = lng;
       el('timezone').value = tz;
       el('scheduleMode').value = 'auto';
+      el('locationAuto').checked = false;
     }
 
     async function pairDevice() {
@@ -474,6 +541,7 @@ Masukkan PIN Pairing dari layar TV lalu klik Hubungkan & Pairing.`;
       el('latitude').value = cfg.latitude ?? -7.2575;
       el('longitude').value = cfg.longitude ?? 112.7521;
       el('timezone').value = cfg.timezone ?? 7;
+      el('locationAuto').checked = cfg.locationAuto !== false;
       el('hijriOffset').value = cfg.hijriOffset ?? 0;
 
       const times = cfg.times || [];
@@ -497,7 +565,99 @@ Masukkan PIN Pairing dari layar TV lalu klik Hubungkan & Pairing.`;
       el('report').value = cfg.report || '';
       el('message').value = cfg.message || '';
 
+      el('pengajianTanggal').value = cfg.pengajianTanggal || '';
+      el('pengajianJam').value = cfg.pengajianJam || '';
+      el('pengajianPenceramah').value = cfg.pengajianPenceramah || '';
+      el('pengajianTema').value = cfg.pengajianTema || '';
+      el('barangTinggal').value = cfg.barangTinggal || '';
+      el('barangInfo').value = cfg.barangInfo || '';
+      el('kehilanganList').value = cfg.kehilanganList || '';
+      el('kehilanganInfo').value = cfg.kehilanganInfo || '';
+      currentLogo = cfg.logo || '';
+      currentFoto = cfg.pengajianFoto || '';
+      pendingLogo = undefined;
+      pendingFoto = undefined;
+      updatePreviews();
+
       renderPhotoGallery(cfg.serverPhotos || []);
+    }
+
+    // --- Logo & foto penceramah ---
+    let currentLogo = '';
+    let currentFoto = '';
+    let pendingLogo; // undefined = tidak diubah, '' = hapus/reset
+    let pendingFoto;
+
+    function escAttr(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function updatePreviews() {
+      const logo = pendingLogo !== undefined ? pendingLogo : currentLogo;
+      const foto = pendingFoto !== undefined ? pendingFoto : currentFoto;
+      el('logoPreview').innerHTML = logo ? `<img src="${escAttr(logo)}" alt="Logo" />` : 'Bawaan';
+      el('fotoPreview').innerHTML = foto ? `<img src="${escAttr(foto)}" alt="Foto penceramah" />` : 'Belum ada foto';
+    }
+
+    function fileToDataUrl(file, maxSize, mime, quality) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL(mime, quality));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function pickLogo() {
+      const file = (el('logoFile').files || [])[0];
+      if (!file) return;
+      try {
+        pendingLogo = await fileToDataUrl(file, 256, 'image/png');
+        updatePreviews();
+        el('logoStatus').textContent = 'Logo dipilih. Tekan "SIMPAN & TERAPKAN KE TV" untuk menerapkan.';
+      } catch (e) {
+        el('logoStatus').textContent = 'Gagal membaca gambar logo.';
+      }
+    }
+
+    function resetLogo() {
+      pendingLogo = '';
+      el('logoFile').value = '';
+      updatePreviews();
+      el('logoStatus').textContent = 'Logo akan dikembalikan ke bawaan. Tekan "SIMPAN & TERAPKAN KE TV".';
+    }
+
+    async function pickFoto() {
+      const file = (el('fotoFile').files || [])[0];
+      if (!file) return;
+      try {
+        pendingFoto = await fileToDataUrl(file, 600, 'image/jpeg', 0.85);
+        updatePreviews();
+        el('fotoStatus').textContent = 'Foto dipilih. Tekan "SIMPAN & TERAPKAN KE TV" untuk menerapkan.';
+      } catch (e) {
+        el('fotoStatus').textContent = 'Gagal membaca foto.';
+      }
+    }
+
+    function removeFoto() {
+      pendingFoto = '';
+      el('fotoFile').value = '';
+      updatePreviews();
+      el('fotoStatus').textContent = 'Foto akan dihapus. Tekan "SIMPAN & TERAPKAN KE TV".';
     }
 
     async function loadAllConfig() {
@@ -529,6 +689,7 @@ Masukkan PIN Pairing dari layar TV lalu klik Hubungkan & Pairing.`;
         latitude: Number(el('latitude').value) || -7.2575,
         longitude: Number(el('longitude').value) || 112.7521,
         timezone: Number(el('timezone').value) || 7,
+        locationAuto: el('locationAuto').checked,
         hijriOffset: Number(el('hijriOffset').value) || 0,
         times: [0,1,2,3,4,5].map(i => el('t' + i).value || '00:00'),
         iq: [0,1,2,3,4,5].map(i => String(el('iq' + i).value || '0')),
@@ -543,8 +704,19 @@ Masukkan PIN Pairing dari layar TV lalu klik Hubungkan & Pairing.`;
         jumatTema: el('jumatTema').value.trim(),
         announcement: el('announcement').value,
         report: el('report').value,
-        message: el('message').value
+        message: el('message').value,
+        pengajianTanggal: el('pengajianTanggal').value,
+        pengajianJam: el('pengajianJam').value.trim(),
+        pengajianPenceramah: el('pengajianPenceramah').value.trim(),
+        pengajianTema: el('pengajianTema').value.trim()
       };
+      payload.barangTinggal = el('barangTinggal').value;
+      payload.barangInfo = el('barangInfo').value.trim();
+      payload.kehilanganList = el('kehilanganList').value;
+      payload.kehilanganInfo = el('kehilanganInfo').value.trim();
+      // Logo & foto hanya dikirim jika diubah, agar tidak menimpa data yang sudah ada di TV
+      if (pendingLogo !== undefined) payload.logo = pendingLogo;
+      if (pendingFoto !== undefined) payload.pengajianFoto = pendingFoto;
 
       try {
         const res = await fetch(base + '/api/config', {
@@ -554,6 +726,11 @@ Masukkan PIN Pairing dari layar TV lalu klik Hubungkan & Pairing.`;
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        if (pendingLogo !== undefined) currentLogo = pendingLogo;
+        if (pendingFoto !== undefined) currentFoto = pendingFoto;
+        pendingLogo = undefined;
+        pendingFoto = undefined;
+        updatePreviews();
         el('saveStatus').textContent = 'Berhasil disimpan! Layar TV Masjid otomatis diperbarui.';
       } catch (err) {
         el('saveStatus').textContent = 'Gagal menyimpan: ' + err.message;

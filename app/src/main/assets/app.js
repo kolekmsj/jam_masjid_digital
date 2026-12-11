@@ -13,6 +13,8 @@
     latitude: -7.2575,
     longitude: 112.7521,
     timezone: 7,
+    locationAuto: true, // true = koordinat & zona waktu dideteksi otomatis dari perangkat
+    locationSource: '',
     hijriOffset: 0,
     fridayMode: 'auto',
     times: ['04:05', '05:23', '11:44', '15:07', '17:57', '19:11'],
@@ -32,13 +34,18 @@
     youtube: '',
     backgroundUrl: '',
     slideDuration: 15,
-    speakerName: '',
-    speakerTopic: '',
-    speakerTime: '18:30',
-    speakerDuration: 15,
-    speakerPhoto: '',
     photoIds: [],
     serverPhotos: [],
+    logo: '',
+    barangTinggal: '',
+    barangInfo: '',
+    kehilanganList: '',
+    kehilanganInfo: '',
+    pengajianTanggal: '',
+    pengajianJam: '',
+    pengajianPenceramah: '',
+    pengajianTema: '',
+    pengajianFoto: '',
     updatedAt: 0
   };
 
@@ -62,11 +69,74 @@
   let iqomahPrayerName = '';
   let lastTriggeredMinute = '';
   let lastSyncedUpdatedAt = -1;
-  let speakerEndTimestamp = 0;
-  let speakerTriggeredDate = '';
 
   const el = (id) => document.getElementById(id);
   const rupiah = (n) => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const defaultLogoHtml = document.querySelector('.mosque-logo')?.innerHTML || '';
+  // Helper anti-kedip: hanya sentuh DOM bila isinya benar-benar berubah
+  const setText = (id, v) => { const n = el(id); if (n && n.textContent !== v) n.textContent = v; };
+  const setHtml = (id, v) => { const n = el(id); if (n && n.__html !== v) { n.__html = v; n.innerHTML = v; } };
+  const stableSig = (o) => { try { return JSON.stringify(o); } catch (e) { return String(Math.random()); } };
+  let lastDisplaySig = '';
+  let lastPhotoSig = '';
+  let lastTimesSig = '';
+  let lastBgUrl = null;
+  let locTimer = null;
+  let locBusy = false;
+  let lastLocTry = 0;
+
+  // "Sekarang" menurut zona waktu masjid (WIB/WITA/WIT), walau jam zona perangkat TV salah
+  function zoneNow() {
+    const real = new Date();
+    const tz = Number(cfg.timezone);
+    if (!isFinite(tz)) return real;
+    const shiftMin = tz * 60 + real.getTimezoneOffset(); // 0 bila zona perangkat sudah sama
+    return shiftMin === 0 ? real : new Date(real.getTime() + shiftMin * 60000);
+  }
+
+  // Perubahan logo / foto penceramah yang belum disimpan (undefined = tidak diubah, '' = dihapus)
+  let pendingLogo;
+  let pendingFoto;
+
+  function fileToDataUrl(file, maxSize, mime, quality) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (mime === 'image/jpeg') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL(mime, quality));
+        };
+        img.onerror = reject;
+        img.src = ev.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function todayStr() {
+    const d = zoneNow();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatTanggalPengajian(str) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str || '');
+    if (!m) return '';
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('id-ID', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    });
+  }
 
   // --- SINKRONISASI DENGAN SERVER LOKAL NANOHTTPD ---
   function getPairingPin() {
@@ -142,9 +212,11 @@
         localStorage.setItem(KEY, JSON.stringify(cfg));
         renderSettings();
         await loadPhotos();
-        if (!el('admin').hidden) {
+        // Panel admin yang sedang dibuka tidak dibuka ulang (menghindari layar berkedip / isian terhapus)
+        if (force && !el('admin').hidden) {
           openAdminPanel(false);
         }
+        if (cfg.locationAuto !== false) scheduleLocationDetect(3000);
       }
     } catch (e) {}
   };
@@ -332,6 +404,111 @@
     await loadPhotos();
   }
 
+  // --- DETEKSI LOKASI OTOMATIS (lintang, bujur, zona waktu) ---
+  function guessTimezone(lat, lng) {
+    // Indonesia (perkiraan batas bujur): WIB < 114,5°BT, WITA 114,5–126,5°BT, WIT >= 126,5°BT
+    if (lat >= -11.5 && lat <= 6.5 && lng >= 94 && lng <= 141.5) {
+      return lng < 114.5 ? 7 : lng < 126.5 ? 8 : 9;
+    }
+    const dev = -new Date().getTimezoneOffset() / 60;
+    return dev ? dev : Math.max(-12, Math.min(14, Math.round(lng / 15)));
+  }
+
+  function withTimeout(promise, ms) {
+    return new Promise((resolve) => {
+      const t = setTimeout(() => resolve(null), ms);
+      promise.then((v) => { clearTimeout(t); resolve(v); }, () => { clearTimeout(t); resolve(null); });
+    });
+  }
+
+  function validCoord(lat, lng) {
+    return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+  }
+
+  async function locFromAndroid() {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getLocation === 'function') {
+        const r = JSON.parse(window.AndroidBridge.getLocation());
+        if (r && r.ok && validCoord(r.lat, r.lng)) return { lat: r.lat, lng: r.lng, source: 'GPS/jaringan perangkat' };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function locFromBrowser() {
+    if (!navigator.geolocation) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve(validCoord(pos.coords.latitude, pos.coords.longitude)
+          ? { lat: pos.coords.latitude, lng: pos.coords.longitude, source: 'GPS' } : null),
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 3600000 }
+      );
+    });
+  }
+
+  async function locFromIp() {
+    const tryFetch = async (url, pick) => {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = setTimeout(() => ctrl && ctrl.abort(), 7000);
+      try {
+        const res = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+        const j = await res.json();
+        const r = pick(j);
+        return r && validCoord(r.lat, r.lng) ? { ...r, source: 'IP internet (perkiraan)' } : null;
+      } catch (e) { return null; } finally { clearTimeout(t); }
+    };
+    return (
+      (await tryFetch('https://ipwho.is/', (j) => j && j.success !== false ? { lat: Number(j.latitude), lng: Number(j.longitude) } : null)) ||
+      (await tryFetch('https://ipapi.co/json/', (j) => j ? { lat: Number(j.latitude), lng: Number(j.longitude) } : null))
+    );
+  }
+
+  // Urutan: GPS/jaringan Android -> GPS browser -> IP internet (hanya bila belum pernah dapat GPS)
+  async function findLocation(allowIp) {
+    let r = await locFromAndroid();
+    if (!r) r = await withTimeout(locFromBrowser(), 9000);
+    if (!r && (allowIp || !cfg.locationSource)) r = await locFromIp();
+    if (!r) return null;
+    return {
+      lat: Number(r.lat.toFixed(5)),
+      lng: Number(r.lng.toFixed(5)),
+      tz: guessTimezone(r.lat, r.lng),
+      source: r.source
+    };
+  }
+
+  async function detectLocation(manual) {
+    if (locBusy) return;
+    if (cfg.locationAuto === false || cfg.scheduleMode === 'manual') return;
+    if (!manual && Date.now() - lastLocTry < 60000) return;
+    lastLocTry = Date.now();
+    locBusy = true;
+    try {
+      // IP hanya dipakai jika belum pernah ada fix GPS; jangan menimpa lokasi GPS yang akurat
+      const found = await findLocation(!cfg.locationSource || cfg.locationSource.indexOf('IP') === 0);
+      if (!found) return;
+      if (found.source.indexOf('IP') === 0 && cfg.locationSource && cfg.locationSource.indexOf('IP') !== 0) return;
+      const moved = Math.abs(found.lat - Number(cfg.latitude)) > 0.02 || Math.abs(found.lng - Number(cfg.longitude)) > 0.02;
+      const tzChanged = Number(cfg.timezone) !== found.tz;
+      const srcChanged = cfg.locationSource !== found.source;
+      if (!moved && !tzChanged && !srcChanged) return;
+      cfg = { ...cfg, latitude: found.lat, longitude: found.lng, timezone: found.tz, locationSource: found.source };
+      localStorage.setItem(KEY, JSON.stringify(cfg));
+      renderTimes();
+      tick();
+      await pushSettingsToServer({ latitude: found.lat, longitude: found.lng, timezone: found.tz, locationSource: found.source });
+    } finally {
+      locBusy = false;
+    }
+  }
+
+  function scheduleLocationDetect(delay) {
+    if (locTimer) clearTimeout(locTimer);
+    locTimer = setTimeout(() => detectLocation(false), delay || 0);
+  }
+  window.detectLocation = (manual) => detectLocation(manual !== false ? true : false);
+
   // --- JAM ANALOG ---
   function buildAnalogDial() {
     const ticksWrap = el('dialTicks');
@@ -372,7 +549,7 @@
   }
 
   // --- WAKTU SALAT AKTIF ---
-  function getPrayerLabels(now = new Date()) {
+  function getPrayerLabels(now = zoneNow()) {
     const isFriday = now.getDay() === 5;
     return baseNames.map((name, idx) => {
       if (idx === 2) {
@@ -394,7 +571,7 @@
     return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   }
 
-  function effectiveTimes(now = new Date()) {
+  function effectiveTimes(now = zoneNow()) {
     let base = cfg.times;
     if (cfg.scheduleMode === 'auto' && !isNaN(Number(cfg.latitude)) && !isNaN(Number(cfg.longitude))) {
       base = calculatePrayerTimes(now, Number(cfg.latitude), Number(cfg.longitude), Number(cfg.timezone || 7));
@@ -402,10 +579,12 @@
     return base.map((t, i) => adjust(t, cfg.offsets?.[i] || 0));
   }
 
-  function renderTimes(now = new Date()) {
+  function renderTimes(now = zoneNow()) {
     const times = effectiveTimes(now);
     const labels = getPrayerLabels(now);
-    if (el('times')) {
+    const sig = stableSig([labels, times]);
+    if (el('times') && (sig !== lastTimesSig || !el('times').children.length)) {
+      lastTimesSig = sig;
       el('times').innerHTML = labels
         .map(
           (n, i) =>
@@ -448,6 +627,56 @@
       `
     });
 
+    // Slide Pengajian: otomatis disembunyikan jika tanggalnya sudah lewat
+    const pjExpired = cfg.pengajianTanggal && cfg.pengajianTanggal < todayStr();
+    if ((cfg.pengajianPenceramah || cfg.pengajianTema) && !pjExpired) {
+      const tgl = formatTanggalPengajian(cfg.pengajianTanggal);
+      const meta = [tgl ? `📅 ${esc(tgl)}` : '', cfg.pengajianJam ? `🕒 ${esc(cfg.pengajianJam)}` : ''].filter(Boolean).join(' &nbsp;•&nbsp; ');
+      slides.push({
+        badge: 'JADWAL PENGAJIAN',
+        html: `
+          <div class="pengajian-wrap">
+            <div class="pengajian-foto">${cfg.pengajianFoto ? `<img src="${esc(cfg.pengajianFoto)}" alt="Penceramah">` : '<span>👤</span>'}</div>
+            <div class="pengajian-info">
+              <small>Penceramah</small>
+              <strong>${esc(cfg.pengajianPenceramah) || '-'}</strong>
+              ${meta ? `<div class="pj-meta">${meta}</div>` : ''}
+              ${cfg.pengajianTema ? `<div class="pj-tema"><small>Tema</small>${esc(cfg.pengajianTema)}</div>` : ''}
+            </div>
+          </div>
+        `
+      });
+    }
+
+    // Slide Barang Ketinggalan
+    const barangList = String(cfg.barangTinggal || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    if (barangList.length) {
+      slides.push({
+        badge: 'BARANG KETINGGALAN',
+        html: `
+          <div class="barang-wrap">
+            <ul class="barang-list">${barangList.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
+            ${cfg.barangInfo ? `<div class="barang-info">ℹ️ ${esc(cfg.barangInfo)}</div>` : ''}
+          </div>
+        `
+      });
+    }
+
+    // Slide Barang Kehilangan (jamaah mencari barang)
+    const kehilanganItems = String(cfg.kehilanganList || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    if (kehilanganItems.length) {
+      slides.push({
+        badge: 'BARANG KEHILANGAN',
+        html: `
+          <div class="barang-wrap kehilangan">
+            <div class="barang-info">Jamaah kehilangan barang berikut. Mohon info jika menemukan.</div>
+            <ul class="barang-list">${kehilanganItems.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
+            ${cfg.kehilanganInfo ? `<div class="barang-info">📞 ${esc(cfg.kehilanganInfo)}</div>` : ''}
+          </div>
+        `
+      });
+    }
+
     if (cfg.announcement && cfg.announcement.trim()) {
       slides.push({
         badge: 'PENGUMUMAN MASJID',
@@ -471,13 +700,11 @@
     infoSlide = infoSlide % slides.length;
     const current = slides[infoSlide];
 
-    if (el('slideBadge')) el('slideBadge').textContent = current.badge;
-    if (el('slideContent')) el('slideContent').innerHTML = current.html;
-    if (el('slideDots')) {
-      el('slideDots').innerHTML = slides
-        .map((_, idx) => `<span class="${idx === infoSlide ? 'active' : ''}"></span>`)
-        .join('');
-    }
+    setText('slideBadge', current.badge);
+    setHtml('slideContent', current.html);
+    setHtml('slideDots', slides
+      .map((_, idx) => `<span class="${idx === infoSlide ? 'active' : ''}"></span>`)
+      .join(''));
   }
 
   function startInfoSlider() {
@@ -517,24 +744,33 @@
     const ytStage = el('youtubeStage');
     const ytFrame = el('youtube');
 
-    if (mode === 'youtube' && cfg.youtube.trim()) {
-      infoStage.hidden = true;
-      ytStage.hidden = false;
+    const setHidden = (node, v) => { if (node.hidden !== v) node.hidden = v; };
+    const clearYt = () => { if (ytFrame.getAttribute('src')) ytFrame.removeAttribute('src'); };
+    if (mode === 'youtube' && (cfg.youtube || '').trim()) {
+      setHidden(infoStage, true);
+      setHidden(ytStage, false);
       const embedUrl = youtubeEmbed(cfg.youtube);
-      if (ytFrame.src !== embedUrl) ytFrame.src = embedUrl;
+      if (ytFrame.getAttribute('src') !== embedUrl) ytFrame.src = embedUrl;
     } else if (mode === 'info') {
-      ytStage.hidden = true;
-      ytFrame.src = '';
-      infoStage.hidden = false;
+      setHidden(ytStage, true);
+      clearYt();
+      setHidden(infoStage, false);
       startInfoSlider();
     } else {
-      infoStage.hidden = true;
-      ytStage.hidden = true;
-      ytFrame.src = '';
+      setHidden(infoStage, true);
+      setHidden(ytStage, true);
+      clearYt();
     }
   }
 
   function setupDisplayMode() {
+    const sig = stableSig([cfg.displayMode, cfg.youtube, cfg.slideDuration, cfg.infoSlideDuration]);
+    if (sig === lastDisplaySig) {
+      // Konfigurasi tampilan sama: cukup segarkan isi slide, tanpa mengulang siklus
+      if (!el('infoStage').hidden) renderCurrentInfoSlide();
+      return;
+    }
+    lastDisplaySig = sig;
     if (autoTimer) clearInterval(autoTimer);
     if (cfg.displayMode === 'auto') {
       const modes = ['background', 'info'];
@@ -553,9 +789,19 @@
   // --- SLIDESHOW BACKGROUND ---
   function setBg(url) {
     if (!el('background')) return;
-    el('background').style.backgroundImage = url
-      ? `url("${url.replaceAll('"', '')}")`
-      : 'linear-gradient(135deg, #0d3b66 0%, #1d5b96 50%, #092642 100%)';
+    if (url === lastBgUrl) return; // foto sama: jangan disentuh (anti kedip)
+    const apply = () => {
+      lastBgUrl = url;
+      el('background').style.backgroundImage = url
+        ? `url("${url.replaceAll('"', '')}")`
+        : 'linear-gradient(135deg, #0d3b66 0%, #1d5b96 50%, #092642 100%)';
+    };
+    if (!url) { apply(); return; }
+    // Muat gambar dulu di memori, baru dipasang -> tidak ada layar kosong saat ganti foto
+    const img = new Image();
+    img.onload = apply;
+    img.onerror = apply;
+    img.src = url;
   }
 
   async function loadPhotos() {
@@ -571,7 +817,11 @@
       const src = await photoGet(id);
       if (src) photoUrls.push(src);
     }
-    startBgSlide();
+    const sig = stableSig([photoUrls.map((u) => u.split('?')[0]), cfg.backgroundUrl, cfg.slideDuration]);
+    if (sig !== lastPhotoSig) {
+      lastPhotoSig = sig;
+      startBgSlide();
+    }
   }
 
   function startBgSlide() {
@@ -596,7 +846,7 @@
 
   // --- DETAK JAM REAL-TIME ---
   function tick() {
-    const now = new Date();
+    const now = zoneNow();
 
     const sec = now.getSeconds();
     const min = now.getMinutes();
@@ -612,9 +862,7 @@
       year: 'numeric'
     });
     const hijri = getHijriDate(now, cfg.hijriOffset);
-    if (el('dateBar')) {
-      el('dateBar').textContent = hijri ? `${masehi} / ${hijri}` : masehi;
-    }
+    setText('dateBar', hijri ? `${masehi} / ${hijri}` : masehi);
 
     const times = effectiveTimes(now);
     const labels = getPrayerLabels(now);
@@ -625,7 +873,7 @@
     let delta = Infinity;
 
     for (let i = 0; i < times.length; i++) {
-      if (times[i] === currentHHMM && sec === 0 && lastTriggeredMinute !== currentHHMM) {
+      if (times[i] === currentHHMM && lastTriggeredMinute !== currentHHMM) {
         lastTriggeredMinute = currentHHMM;
         const iqMins = Number(cfg.iq?.[i] || 0);
         if (iqMins > 0 && i !== 1) {
@@ -644,73 +892,49 @@
     }
 
     if (target >= 0) {
-      if (el('nextLabel')) el('nextLabel').textContent = labels[target];
+      setText('nextLabel', labels[target]);
       const totalSec = Math.floor(delta * 60);
       const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
       const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
       const ss = String(totalSec % 60).padStart(2, '0');
-      if (el('count')) el('count').textContent = `-${hh}:${mm}:${ss}`;
+      setText('count', `-${hh}:${mm}:${ss}`);
 
       document.querySelectorAll('.prayer-card').forEach((card, idx) => {
         const nameEl = card.querySelector('.name');
         const timeEl = card.querySelector('.time');
-        if (nameEl) nameEl.textContent = labels[idx];
-        if (timeEl) timeEl.textContent = times[idx];
-        card.classList.toggle('active', idx === target);
+        if (nameEl && nameEl.textContent !== labels[idx]) nameEl.textContent = labels[idx];
+        if (timeEl && timeEl.textContent !== times[idx]) timeEl.textContent = times[idx];
+        const shouldActive = idx === target;
+        if (card.classList.contains('active') !== shouldActive) card.classList.toggle('active', shouldActive);
       });
-    }
-
-    // Jadwal otomatis tampilan penceramah (sekali per hari pada jam yang dipilih)
-    const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-    const speakerTime = String(cfg.speakerTime || '').trim();
-    const speakerParts = speakerTime.split(':').map(Number);
-    if (speakerParts.length === 2 && cfg.speakerName && cfg.speakerTopic &&
-        now.getHours() === speakerParts[0] && now.getMinutes() === speakerParts[1] &&
-        speakerTriggeredDate !== todayKey) {
-      speakerTriggeredDate = todayKey;
-      speakerEndTimestamp = Date.now() + Math.max(1, Number(cfg.speakerDuration) || 15) * 60000;
-      if (el('speakerNameDisplay')) el('speakerNameDisplay').textContent = cfg.speakerName;
-      if (el('speakerTopicDisplay')) el('speakerTopicDisplay').textContent = cfg.speakerTopic;
-      if (el('speakerPhoto')) {
-        el('speakerPhoto').src = cfg.speakerPhoto || '';
-        el('speakerPhoto').style.display = cfg.speakerPhoto ? 'block' : 'none';
-      }
-    }
-    const speakerOverlay = el('speakerOverlay');
-    if (speakerOverlay) {
-      const speakerRemaining = speakerEndTimestamp - Date.now();
-      if (speakerRemaining > 0) {
-        speakerOverlay.hidden = false;
-        const secondsLeft = Math.ceil(speakerRemaining / 1000);
-        const minsLeft = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-        const secsLeft = String(secondsLeft % 60).padStart(2, '0');
-        if (el('speakerCountdown')) el('speakerCountdown').textContent = `${minsLeft}:${secsLeft}`;
-      } else {
-        speakerOverlay.hidden = true;
-      }
     }
 
     const iqOverlay = el('iqomahOverlay');
     if (iqOverlay) {
       const remMs = iqomahEndTimestamp - Date.now();
       if (remMs > 0) {
-        iqOverlay.hidden = false;
+        if (iqOverlay.hidden) iqOverlay.hidden = false;
         const remSec = Math.ceil(remMs / 1000);
         const im = String(Math.floor(remSec / 60)).padStart(2, '0');
         const is = String(remSec % 60).padStart(2, '0');
-        if (el('iqomahTitle')) el('iqomahTitle').textContent = `MENUJU IQOMAH ${iqomahPrayerName.toUpperCase()}`;
-        if (el('iqomahTimer')) el('iqomahTimer').textContent = `${im}:${is}`;
+        setText('iqomahTitle', `MENUJU IQOMAH ${iqomahPrayerName.toUpperCase()}`);
+        setText('iqomahTimer', `${im}:${is}`);
       } else {
-        iqOverlay.hidden = true;
+        if (!iqOverlay.hidden) iqOverlay.hidden = true;
       }
     }
   }
 
   function renderSettings() {
     cfg = getSettings();
-    if (el('mosque')) el('mosque').textContent = cfg.mosque;
-    if (el('locationText')) el('locationText').textContent = cfg.location;
-    if (el('tickerText')) el('tickerText').textContent = cfg.message;
+    setText('mosque', cfg.mosque);
+    setText('locationText', cfg.location);
+    setText('tickerText', cfg.message); // teks sama -> animasi berjalan tidak diulang
+    const logoBox = document.querySelector('.mosque-logo');
+    if (logoBox) {
+      const logoHtml = cfg.logo ? `<img src="${esc(cfg.logo)}" alt="Logo">` : defaultLogoHtml;
+      if (logoBox.__html !== logoHtml) { logoBox.__html = logoHtml; logoBox.innerHTML = logoHtml; }
+    }
     renderTimes();
     setupDisplayMode();
   }
@@ -757,20 +981,12 @@
     el('latitudeInput').value = cfg.latitude ?? -7.2575;
     el('longitudeInput').value = cfg.longitude ?? 112.7521;
     el('timezoneInput').value = cfg.timezone ?? 7;
+    if (el('locationAuto')) el('locationAuto').checked = cfg.locationAuto !== false;
     el('hijriOffset').value = cfg.hijriOffset || 0;
     el('fridayMode').value = cfg.fridayMode || 'auto';
     el('backgroundUrl').value = cfg.backgroundUrl;
     el('slideDuration').value = cfg.slideDuration;
     el('youtubeUrl').value = cfg.youtube;
-    el('speakerName').value = cfg.speakerName || '';
-    el('speakerTopic').value = cfg.speakerTopic || '';
-    el('speakerTime').value = cfg.speakerTime || '18:30';
-    el('speakerDuration').value = cfg.speakerDuration || 15;
-    if (el('speakerPhotoPreview')) {
-      el('speakerPhotoPreview').src = cfg.speakerPhoto || '';
-      el('speakerPhotoPreview').style.display = cfg.speakerPhoto ? 'block' : 'none';
-    }
-    if (el('speakerPhotoStatus')) el('speakerPhotoStatus').textContent = cfg.speakerPhoto ? 'Foto penceramah tersimpan.' : 'Belum ada foto penceramah dipilih.';
 
     el('kasAwal').value = cfg.kasAwal ?? 0;
     el('kasMasuk').value = cfg.kasMasuk ?? 0;
@@ -785,6 +1001,18 @@
     el('announcementInput').value = cfg.announcement;
     el('reportInput').value = cfg.report;
     el('message').value = cfg.message;
+
+    pendingLogo = undefined;
+    pendingFoto = undefined;
+    el('pengajianTanggal').value = cfg.pengajianTanggal || '';
+    el('pengajianJam').value = cfg.pengajianJam || '';
+    el('pengajianPenceramah').value = cfg.pengajianPenceramah || '';
+    el('pengajianTema').value = cfg.pengajianTema || '';
+    el('barangTinggal').value = cfg.barangTinggal || '';
+    el('barangInfo').value = cfg.barangInfo || '';
+    el('kehilanganList').value = cfg.kehilanganList || '';
+    el('kehilanganInfo').value = cfg.kehilanganInfo || '';
+    updateLogoFotoPreview();
 
     const count = totalSavedPhotoCount();
     el('imageStatus').textContent = count
@@ -804,6 +1032,15 @@
       .join('');
 
     refreshAdminTimePreview();
+  }
+
+  function updateLogoFotoPreview() {
+    const logo = pendingLogo !== undefined ? pendingLogo : cfg.logo;
+    const foto = pendingFoto !== undefined ? pendingFoto : cfg.pengajianFoto;
+    const lp = el('logoPreview');
+    const fp = el('fotoPreview');
+    if (lp) lp.innerHTML = logo ? `<img src="${esc(logo)}" alt="Logo">` : defaultLogoHtml;
+    if (fp) fp.innerHTML = foto ? `<img src="${esc(foto)}" alt="Foto penceramah">` : '<span>Belum ada foto</span>';
   }
 
   function closeAdminPanel() {
@@ -847,34 +1084,6 @@
       }
     });
 
-    el('pickSpeakerPhotoBtn')?.addEventListener('click', () => el('speakerPhotoFile')?.click());
-    el('speakerPhotoFile')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file || !file.type.startsWith('image/')) return;
-      el('speakerPhotoStatus').textContent = 'Menyimpan foto penceramah...';
-      try {
-        const dataUrl = await compressImageToDataUrl(file, 900, 0.82);
-        let photoUrl = dataUrl;
-        try {
-          const response = await fetch('/api/photos/upload', {
-            method: 'POST', headers: apiHeaders(),
-            body: JSON.stringify({ name: `penceramah-${Date.now()}-${file.name}`, dataUrl })
-          });
-          if (response.ok) {
-            const result = await response.json();
-            if (result.photos) cfg.serverPhotos = result.photos;
-            if (result.url) photoUrl = result.url;
-          }
-        } catch (_) {}
-        cfg.speakerPhoto = photoUrl;
-        el('speakerPhotoPreview').src = photoUrl;
-        el('speakerPhotoPreview').style.display = 'block';
-        el('speakerPhotoStatus').textContent = 'Foto penceramah siap. Tekan SIMPAN PENGATURAN.';
-      } catch (err) {
-        el('speakerPhotoStatus').textContent = 'Foto gagal dibaca. Coba pilih gambar lain.';
-      }
-    });
-
     el('cityPreset')?.addEventListener('change', (e) => {
       if (!e.target.value) return;
       const [lat, lng, tz] = e.target.value.split(',');
@@ -882,6 +1091,7 @@
       el('longitudeInput').value = lng;
       el('timezoneInput').value = tz;
       el('scheduleMode').value = 'auto';
+      if (el('locationAuto')) el('locationAuto').checked = false;
       const cityName = e.target.options[e.target.selectedIndex].text.split(' (')[0];
       if (!el('location').value.trim()) el('location').value = cityName;
       el('gpsStatus').textContent = `Wilayah diatur ke ${cityName} (${lat}, ${lng})`;
@@ -889,11 +1099,24 @@
     });
 
     el('scheduleMode')?.addEventListener('change', refreshAdminTimePreview);
-    el('latitudeInput')?.addEventListener('input', refreshAdminTimePreview);
-    el('longitudeInput')?.addEventListener('input', refreshAdminTimePreview);
+    const manualCoord = () => { if (el('locationAuto')) el('locationAuto').checked = false; refreshAdminTimePreview(); };
+    el('latitudeInput')?.addEventListener('input', manualCoord);
+    el('longitudeInput')?.addEventListener('input', manualCoord);
     el('timezoneInput')?.addEventListener('change', refreshAdminTimePreview);
 
-    el('detectGpsBtn')?.addEventListener('click', () => {
+    el('detectGpsBtn')?.addEventListener('click', async () => {
+      el('gpsStatus').textContent = 'Mencari lokasi perangkat...';
+      const found = await findLocation(true);
+      if (found) {
+        el('latitudeInput').value = found.lat;
+        el('longitudeInput').value = found.lng;
+        el('timezoneInput').value = found.tz;
+        el('scheduleMode').value = 'auto';
+        if (el('locationAuto')) el('locationAuto').checked = true;
+        el('gpsStatus').textContent = `Berhasil (${found.source})! Lat: ${found.lat}, Lng: ${found.lng}, UTC+${found.tz}`;
+        refreshAdminTimePreview();
+        return;
+      }
       if (!navigator.geolocation) {
         el('gpsStatus').textContent = 'Browser/perangkat tidak mendukung GPS.';
         return;
@@ -916,6 +1139,48 @@
         },
         { enableHighAccuracy: true, timeout: 10000 }
       );
+    });
+
+    el('pickLogoBtn')?.addEventListener('click', () => {
+      const f = el('logoFile');
+      if (f) { f.value = ''; f.click(); }
+    });
+    el('logoFile')?.addEventListener('change', async (e) => {
+      const file = (e.target.files || [])[0];
+      if (!file) return;
+      try {
+        pendingLogo = await fileToDataUrl(file, 256, 'image/png');
+        updateLogoFotoPreview();
+        el('logoStatus').textContent = 'Logo dipilih. Tekan SIMPAN PENGATURAN untuk menerapkan.';
+      } catch (err) {
+        el('logoStatus').textContent = 'Gagal membaca gambar logo.';
+      }
+    });
+    el('resetLogoBtn')?.addEventListener('click', () => {
+      pendingLogo = '';
+      updateLogoFotoPreview();
+      el('logoStatus').textContent = 'Logo dikembalikan ke bawaan. Tekan SIMPAN PENGATURAN.';
+    });
+
+    el('pickFotoBtn')?.addEventListener('click', () => {
+      const f = el('fotoFile');
+      if (f) { f.value = ''; f.click(); }
+    });
+    el('fotoFile')?.addEventListener('change', async (e) => {
+      const file = (e.target.files || [])[0];
+      if (!file) return;
+      try {
+        pendingFoto = await fileToDataUrl(file, 600, 'image/jpeg', 0.85);
+        updateLogoFotoPreview();
+        el('fotoStatus').textContent = 'Foto dipilih. Tekan SIMPAN PENGATURAN untuk menerapkan.';
+      } catch (err) {
+        el('fotoStatus').textContent = 'Gagal membaca foto.';
+      }
+    });
+    el('removeFotoBtn')?.addEventListener('click', () => {
+      pendingFoto = '';
+      updateLogoFotoPreview();
+      el('fotoStatus').textContent = 'Foto dihapus. Tekan SIMPAN PENGATURAN.';
     });
 
     el('clearPhotosBtn')?.addEventListener('click', async () => {
@@ -954,16 +1219,12 @@
         latitude: Number(el('latitudeInput').value) || -7.2575,
         longitude: Number(el('longitudeInput').value) || 112.7521,
         timezone: Number(el('timezoneInput').value) || 7,
+        locationAuto: el('locationAuto') ? el('locationAuto').checked : cfg.locationAuto !== false,
         hijriOffset: Number(el('hijriOffset').value) || 0,
         fridayMode: el('fridayMode').value,
         backgroundUrl: cleanBgUrl,
         slideDuration: Math.max(5, Number(el('slideDuration').value) || 15),
         youtube: ytUrlVal,
-        speakerName: el('speakerName').value.trim(),
-        speakerTopic: el('speakerTopic').value.trim(),
-        speakerTime: el('speakerTime').value || '18:30',
-        speakerDuration: Math.max(1, Math.min(180, Number(el('speakerDuration').value) || 15)),
-        speakerPhoto: cfg.speakerPhoto || '',
         kasAwal: Number(el('kasAwal').value) || 0,
         kasMasuk: Number(el('kasMasuk').value) || 0,
         kasKeluar: Number(el('kasKeluar').value) || 0,
@@ -975,12 +1236,25 @@
         announcement: el('announcementInput').value,
         report: el('reportInput').value,
         message: el('message').value,
+        logo: pendingLogo !== undefined ? pendingLogo : (cfg.logo || ''),
+        barangTinggal: el('barangTinggal').value,
+        barangInfo: el('barangInfo').value.trim(),
+        kehilanganList: el('kehilanganList').value,
+        kehilanganInfo: el('kehilanganInfo').value.trim(),
+        pengajianTanggal: el('pengajianTanggal').value,
+        pengajianJam: el('pengajianJam').value.trim(),
+        pengajianPenceramah: el('pengajianPenceramah').value.trim(),
+        pengajianTema: el('pengajianTema').value.trim(),
+        pengajianFoto: pendingFoto !== undefined ? pendingFoto : (cfg.pengajianFoto || ''),
         times: baseNames.map((_, i) => el(`time${i}`).value || '00:00'),
         iq: baseNames.map((_, i) => el(`iq${i}`)?.value || '0'),
         offsets: baseNames.map((_, i) => el(`off${i}`).value || '0')
       };
+      pendingLogo = undefined;
+      pendingFoto = undefined;
       localStorage.setItem(KEY, JSON.stringify(cfg));
       await pushSettingsToServer(cfg);
+      renderSettings();
       el('saved').textContent = 'Pengaturan berhasil disimpan & disinkronkan!';
       setTimeout(() => {
         el('saved').textContent = '';
@@ -995,6 +1269,9 @@
   loadPhotos().catch(() => {});
   tick();
   setInterval(tick, 1000);
+  // Deteksi lokasi otomatis saat start, lalu cek ulang tiap 6 jam (bila TV dipindah lokasi)
+  scheduleLocationDetect(2500);
+  setInterval(() => detectLocation(false), 6 * 3600 * 1000);
   // Polling ringan tiap 4 detik untuk menangkap update dari HP remote
   setInterval(() => window.syncFromServer(false), 4000);
 })();

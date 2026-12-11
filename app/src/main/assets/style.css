@@ -119,7 +119,6 @@ html, body {
 .date-bar {
   width: 100%;
   background: rgba(58, 62, 68, 0.82);
-  backdrop-filter: blur(4px);
   color: #ffffff;
   text-align: right;
   padding: clamp(6px, 1vh, 11px) clamp(14px, 2vw, 24px);
@@ -188,8 +187,7 @@ html, body {
 
 .info-card {
   width: 100%;
-  background: rgba(7, 34, 64, 0.86);
-  backdrop-filter: blur(8px);
+  background: rgba(7, 34, 64, 0.92);
   border: 2px solid rgba(255, 230, 0, 0.45);
   border-radius: 18px;
   padding: clamp(14px, 2.2vh, 26px) clamp(18px, 2.8vw, 34px);
@@ -769,25 +767,57 @@ html, body {
 }
 
 
-
-/* OVERLAY PENCERAMAH / KAJIAN */
-.speaker-overlay {
-  position: fixed; inset: 0; z-index: 39;
+/* === Logo kustom (kiri atas) === */
+.mosque-logo img {
+  width: clamp(38px, 4.5vw, 62px);
+  height: clamp(38px, 4.5vw, 62px);
+  object-fit: contain;
+}
+.logo-preview {
+  width: 72px; height: 72px; margin-bottom: 8px;
   display: flex; align-items: center; justify-content: center;
-  padding: 22px; text-align: center;
-  background: radial-gradient(circle at top, rgba(22, 91, 145, .97), rgba(3, 20, 39, .98) 72%);
+  background: #0c4c8a; border-radius: 12px; padding: 6px;
 }
-.speaker-overlay[hidden] { display: none !important; }
-.speaker-card {
-  width: min(920px, 94vw); max-height: 92vh; overflow: auto;
-  padding: clamp(22px, 4vw, 44px); border: 3px solid var(--gold-bright);
-  border-radius: 26px; background: linear-gradient(145deg, rgba(12, 67, 117, .98), rgba(4, 30, 57, .98));
-  box-shadow: 0 0 55px rgba(255, 230, 0, .22);
+.logo-preview img, .logo-preview svg { width: 100%; height: 100%; object-fit: contain; }
+.foto-preview {
+  width: 110px; height: 140px; margin-bottom: 8px; border-radius: 10px;
+  background: #eef3f8; border: 1px dashed #93a8bd; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  color: #52677a; font-size: 12px; text-align: center;
 }
-.speaker-kicker { color: var(--gold-bright); font-weight: 900; font-size: clamp(16px, 2vw, 24px); letter-spacing: .18em; margin-bottom: 18px; }
-.speaker-photo { display: block; width: clamp(150px, 24vh, 250px); height: clamp(150px, 24vh, 250px); object-fit: cover; border: 5px solid var(--gold-bright); border-radius: 50%; margin: 0 auto 18px; background: rgba(255,255,255,.12); }
-.speaker-name { color: #fff; font-size: clamp(28px, 4vw, 54px); font-weight: 900; line-height: 1.15; margin: 8px 0 12px; }
-.speaker-topic { color: #ffe78a; font-size: clamp(20px, 3vw, 38px); font-weight: 700; line-height: 1.25; margin: 0 auto 20px; }
-.speaker-countdown-label { color: #d9eafa; font-size: clamp(12px, 1.5vw, 18px); letter-spacing: .16em; font-weight: 800; }
-.speaker-countdown { color: var(--gold-bright); font-size: clamp(48px, 9vw, 100px); font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.field-help { color: #52677a; font-size: 13px; margin: 4px 0 18px; }
+.foto-preview img { width: 100%; height: 100%; object-fit: cover; }
+
+/* === Slide Pengajian === */
+.pengajian-wrap { display: flex; align-items: center; gap: 24px; }
+.pengajian-foto {
+  flex-shrink: 0; width: clamp(110px, 16vw, 220px); aspect-ratio: 3 / 4;
+  border-radius: 16px; overflow: hidden; background: rgba(255,255,255,0.12);
+  border: 3px solid rgba(255,255,255,0.55); box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  display: flex; align-items: center; justify-content: center; font-size: 3em;
+}
+.pengajian-foto img { width: 100%; height: 100%; object-fit: cover; }
+.pengajian-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pengajian-info small { display: block; font-size: 0.6em; text-transform: uppercase; letter-spacing: 0.08em; color: #cfe4ff; }
+.pengajian-info strong { font-size: 1.5em; line-height: 1.2; color: #ffe600; }
+.pj-meta { font-size: 0.9em; font-weight: 600; }
+.pj-tema { font-size: 0.95em; background: rgba(255,255,255,0.12); border-radius: 10px; padding: 8px 12px; }
+
+/* === Slide Barang Ketinggalan === */
+.barang-wrap { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.barang-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.barang-list li { font-size: 1.05em; font-weight: 700; background: rgba(255,255,255,0.12); border-radius: 10px; padding: 8px 14px; }
+.barang-list li::before { content: "🎒 "; }
+.barang-info { font-size: 0.85em; color: #ffe600; font-weight: 600; }
+
+/* === Varian slide Barang Kehilangan === */
+.barang-wrap.kehilangan .barang-list li::before { content: "🔍 "; }
+
+
+/* ANTI-KEDIP (TV Android / WebView lama): tiap lapisan dikomposisi sendiri di GPU */
+#background { transition: none; will-change: opacity; transform: translateZ(0); backface-visibility: hidden; }
+.bg-vignette, .topbar, .stage-area, .bottom-dock, .iqomah-overlay {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+.ticker-track { will-change: transform; }
+.analog-clock .hand { will-change: transform; }

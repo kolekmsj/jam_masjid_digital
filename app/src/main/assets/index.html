@@ -66,18 +66,6 @@
       </div>
     </div>
 
-    <!-- Overlay Profil Penceramah -->
-    <div class="speaker-overlay" id="speakerOverlay" hidden>
-      <div class="speaker-card">
-        <div class="speaker-kicker">KAJIAN / CERAMAH</div>
-        <img id="speakerPhoto" class="speaker-photo" alt="Foto penceramah">
-        <div class="speaker-name" id="speakerNameDisplay">Nama Penceramah</div>
-        <div class="speaker-topic" id="speakerTopicDisplay">Judul Ceramah</div>
-        <div class="speaker-countdown-label">WAKTU TAMPIL TERSISA</div>
-        <div class="speaker-countdown" id="speakerCountdown">00:00</div>
-      </div>
-    </div>
-
     <!-- Bagian Bawah: Jam Analog + Jadwal Salat + Running Text -->
     <footer class="bottom-dock">
       <div class="analog-clock-wrap">
@@ -198,6 +186,10 @@
               <option value="9">WIT (UTC +9)</option>
             </select>
           </label>
+          <label style="display:flex;align-items:center;gap:10px;grid-column:1/-1;">
+            <input id="locationAuto" type="checkbox" checked style="width:auto;margin:0;">
+            <span>Deteksi lokasi &amp; zona waktu otomatis (lintang, bujur, WIB/WITA/WIT)</span>
+          </label>
           <div class="gps-box">
             <button type="button" id="detectGpsBtn" class="btn-secondary">📍 Ambil Lokasi GPS Perangkat Otomatis</button>
             <small id="gpsStatus">Koordinat menentukan jam salat otomatis setiap hari.</small>
@@ -212,6 +204,20 @@
               <option value="always_dzuhur">Selalu Tampilkan "Dzuhur"</option>
             </select>
           </label>
+        </div>
+
+        <h2>Logo Masjid (Pojok Kiri Atas)</h2>
+        <div class="grid">
+          <div class="photo-picker-box">
+            <div id="logoPreview" class="logo-preview"></div>
+            <input id="logoFile" type="file" accept="image/*" style="display:none;">
+            <button type="button" id="pickLogoBtn" class="btn-secondary" style="width:100%;">🖼️ Ganti Logo</button>
+            <small id="logoStatus" style="color:#52677a;display:block;margin-top:4px;">Disarankan gambar persegi / PNG transparan.</small>
+          </div>
+          <div class="photo-manage-box">
+            <span>Kembalikan ke logo bawaan aplikasi.</span>
+            <button type="button" id="resetLogoBtn" class="btn-danger-sm">Reset Logo</button>
+          </div>
         </div>
 
         <h2>3. Gambar Latar Belakang (Background)</h2>
@@ -234,36 +240,12 @@
           </div>
         </div>
 
-        <h2>4. Informasi Penceramah / Kajian</h2>
-        <div class="grid">
-          <label>Nama Penceramah
-            <input id="speakerName" placeholder="Contoh: Ustadz Ahmad Fauzi">
-          </label>
-          <label>Judul Ceramah
-            <input id="speakerTopic" placeholder="Contoh: Keutamaan Menuntut Ilmu">
-          </label>
-          <label>Jam Mulai Tampilkan (format 24 jam)
-            <input id="speakerTime" type="time" value="18:30">
-          </label>
-          <label>Durasi Tampil (menit)
-            <input id="speakerDuration" type="number" min="1" max="180" value="15">
-          </label>
-          <div class="photo-picker-box">
-            <label style="margin-bottom:4px;">Foto Penceramah</label>
-            <input id="speakerPhotoFile" type="file" accept="image/*" style="display:none;">
-            <button type="button" id="pickSpeakerPhotoBtn" class="btn-secondary" style="width:100%;">📷 Pilih Foto Penceramah</button>
-            <small id="speakerPhotoStatus" style="display:block;margin-top:5px;">Belum ada foto penceramah dipilih.</small>
-            <img id="speakerPhotoPreview" alt="Pratinjau foto penceramah" style="display:none;max-width:120px;max-height:120px;object-fit:cover;border-radius:10px;margin-top:8px;">
-          </div>
-        </div>
-        <p class="field-help">Pada jam yang ditentukan, layar akan menampilkan foto, nama, judul ceramah, dan hitung mundur selama durasi yang dipilih. Pengaturan ini berjalan otomatis setiap hari.</p>
-
-        <h2>5. Tayangan YouTube</h2>
+        <h2>4. Tayangan YouTube</h2>
         <label>URL Video atau Live Streaming YouTube
           <input id="youtubeUrl" placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/...">
         </label>
 
-        <h2>6. Jadwal Salat, Jeda Iqomah & Koreksi</h2>
+        <h2>5. Jadwal Salat, Jeda Iqomah & Koreksi</h2>
         <h3>Waktu Salat (Otomatis terisi jika mode Wilayah/GPS aktif, atau ubah manual)</h3>
         <div class="grid-6" id="timeFields"></div>
         <h3>Jeda Iqomah (menit)</h3>
@@ -271,7 +253,7 @@
         <h3>Koreksi / Ihtiyat Waktu Salat (menit, default +2 menit)</h3>
         <div class="grid-6" id="offFields"></div>
 
-        <h2>7. Laporan Kas & Keuangan Masjid</h2>
+        <h2>6. Laporan Kas & Keuangan Masjid</h2>
         <div class="grid">
           <label>Saldo Awal (Rp)
             <input id="kasAwal" type="number" value="0">
@@ -287,7 +269,7 @@
           </label>
         </div>
 
-        <h2>8. Petugas Salat Jumat</h2>
+        <h2>7. Petugas Salat Jumat</h2>
         <div class="grid">
           <label>Khatib Jumat
             <input id="jumatKhatib" placeholder="Ustadz ...">
@@ -303,7 +285,52 @@
           </label>
         </div>
 
-        <h2>9. Pengumuman, Laporan Kegiatan & Running Text</h2>
+        <h2>Jadwal Pengajian & Foto Penceramah</h2>
+        <div class="grid">
+          <label>Tanggal Pengajian
+            <input id="pengajianTanggal" type="date">
+          </label>
+          <label>Jam Pengajian
+            <input id="pengajianJam" placeholder="Contoh: Ba'da Maghrib / 19.30 WIB">
+          </label>
+          <label>Nama Penceramah
+            <input id="pengajianPenceramah" placeholder="Ustadz ...">
+          </label>
+          <label>Tema Pengajian
+            <input id="pengajianTema" placeholder="Contoh: Keutamaan Menuntut Ilmu">
+          </label>
+          <div class="photo-picker-box">
+            <label style="margin-bottom:4px;">Foto Penceramah</label>
+            <div id="fotoPreview" class="foto-preview"></div>
+            <input id="fotoFile" type="file" accept="image/*" style="display:none;">
+            <button type="button" id="pickFotoBtn" class="btn-secondary" style="width:100%;">🖼️ Pilih Foto Penceramah</button>
+            <small id="fotoStatus" style="color:#52677a;display:block;margin-top:4px;">Slide tampil di mode "Slide Informasi" / "Otomatis" dan hilang sendiri setelah tanggalnya lewat.</small>
+          </div>
+          <div class="photo-manage-box">
+            <span>Hapus foto penceramah.</span>
+            <button type="button" id="removeFotoBtn" class="btn-danger-sm">Hapus Foto</button>
+          </div>
+        </div>
+
+        <h2>Pengumuman Barang Ketinggalan</h2>
+        <label>Daftar Barang (satu barang per baris)
+          <textarea id="barangTinggal" rows="4" placeholder="Dompet hitam di saf depan&#10;Kunci motor Honda&#10;Mukena warna putih"></textarea>
+        </label>
+        <label>Info Pengambilan (opsional)
+          <input id="barangInfo" placeholder="Silakan ambil di sekretariat / hubungi pengurus">
+        </label>
+        <small style="color:#52677a;display:block;margin-bottom:8px;">Kosongkan daftar barang untuk menyembunyikan slide ini. Slide tampil di mode "Slide Informasi" / "Otomatis".</small>
+
+        <h2>Pengumuman Barang Kehilangan</h2>
+        <label>Daftar Barang yang Dicari (satu barang per baris)
+          <textarea id="kehilanganList" rows="4" placeholder="Dompet coklat, hilang sekitar waktu Isya&#10;Kunci mobil Avanza"></textarea>
+        </label>
+        <label>Kontak Pemilik / Pengurus (opsional)
+          <input id="kehilanganInfo" placeholder="Hubungi Bapak ... 08xx-xxxx-xxxx">
+        </label>
+        <small style="color:#52677a;display:block;margin-bottom:8px;">Berbeda dengan "Barang Ketinggalan" (barang yang ditemukan pengurus). Kosongkan daftar untuk menyembunyikan slide ini.</small>
+
+        <h2>8. Pengumuman, Laporan Kegiatan & Running Text</h2>
         <label>Pengumuman Masjid
           <textarea id="announcementInput" rows="4"></textarea>
         </label>
